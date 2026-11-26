@@ -758,6 +758,108 @@ public class WindowTests
         });
     }
 
+    /// <summary>A scan with tall loops, the kind that comes out small: dark ink on white, about twice as wide as tall.</summary>
+    private static RgbaImage TallLoops()
+    {
+        const int w = 680, h = 380;
+        var img = new RgbaImage(w, h);
+        var d = img.Data;
+        for (var i = 0; i < d.Length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 255; }
+        for (var t = 0.0; t <= 1; t += 0.0005)
+        {
+            double cx = 40 + t * 600, cy = 190 - Math.Sin(t * Math.PI * 6) * 150 * (0.55 + 0.45 * Math.Sin(t * Math.PI));
+            for (var dy = -5; dy <= 5; dy++)
+            {
+                for (var dx = -5; dx <= 5; dx++)
+                {
+                    if (dx * dx + dy * dy > 25) continue;
+                    // SAFETY: cx is 40..640 and cy 40..340 by the line above, so with dx and dy of 5 at most the pixel is on the picture
+                    int x = (int)cx + dx, y = (int)cy + dy, k = (y * w + x) * 4;
+                    d[k] = d[k + 1] = d[k + 2] = 17;
+                }
+            }
+        }
+        return img;
+    }
+
+    /// <summary>How many white pixels the preview shows in a strip of the card, in mm.</summary>
+    private static int WhiteIn(MainWindow window, double x0, double y0, double x1, double y1)
+    {
+        var bitmap = Assert.IsAssignableFrom<BitmapSource>(window.CardImage.Source);
+        var source = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+        var ppm = source.PixelWidth / CardConfig.CardWidthMm;
+        // SAFETY: the strip is inside the card (0..54 by 0..85.6 mm), so these are pixels of the preview
+        int left = (int)(x0 * ppm), top = (int)(y0 * ppm), width = (int)((x1 - x0) * ppm), height = (int)((y1 - y0) * ppm);
+        var px = new byte[width * height * 4];
+        source.CopyPixels(new Int32Rect(left, top, width, height), px, width * 4, 0);
+        var white = 0;
+        for (var i = 0; i < px.Length; i += 4) if (px[i] > 230 && px[i + 1] > 230 && px[i + 2] > 230) white++;
+        return white;
+    }
+
+    [Fact]
+    public async Task A_scanned_signature_that_comes_out_small_can_be_made_bigger_on_the_card()
+    {
+        var folder = Files.TempFolder();
+        var path = Path.Combine(folder, "tall-loops.png");
+        var window = Ui.Run(() => Open(folder));
+        Ui.Settle();
+        Ui.Run(() =>
+        {
+            ImageFiles.SavePng(CardRenderer.ToBitmap(TallLoops()), path);
+            window.TxtLast.Text = "Reyes";
+            window.TxtFirst.Text = "Ana";
+            window.Session.PickKind(PersonKind.Employee);
+            window.Session.PickRole1("HR Associate");
+            window.Session.SetSeq("7");
+            window.Session.GoStep((int)Step.Sign, force: true);
+            window.Render();
+            // no signature yet: nothing to size
+            Assert.Equal(Visibility.Collapsed, window.SigSizeRow.Visibility);
+        });
+
+        await Ui.RunAsync(() => window.AcceptSignatureFile(path));
+        // the strip under the signature box, above the employee number: empty at the fit
+        const double x0 = 35, x1 = 52, y0 = 75.2, y1 = 77.6;
+        Ui.Run(() =>
+        {
+            Assert.IsType<ScannedSignature>(window.Session.Signature);
+            Assert.Equal(Visibility.Visible, window.SigSizeRow.Visibility);
+            Assert.Equal("100 %", window.SigSizeOut.Text.Replace(' ', ' '));
+            Assert.False(window.BtnSigSizeReset.IsEnabled);
+            Assert.Equal(0, WhiteIn(window, x0, y0, x1, y1));
+
+            // the slider: as far as it goes, which is as far as the card has room for
+            Assert.Equal(window.Session.SignatureLargest * 100, window.SldSigSize.Maximum, 9);
+            window.SldSigSize.Value = window.SldSigSize.Maximum;
+            Assert.Equal(window.Session.SignatureLargest, window.Session.SignatureSize);
+            Assert.InRange(window.Session.SignatureSize, 1.5, 1.56);
+            Assert.True(window.BtnSigSizeReset.IsEnabled);
+            Assert.True(WhiteIn(window, x0, y0, x1, y1) > 50, "made bigger, the signature reaches down towards the number");
+            Assert.Equal(window.Session.SignatureSize, window.Session.CardData().SignatureSize);
+            Shoot(window, "step-4-signature-size");
+
+            // the wheel over the card: down is smaller, a tenth at a time
+            window.CardSurface.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.MouseWheelEvent });
+            Assert.Equal(Math.Round(window.Session.SignatureLargest - 0.1, 2), window.Session.SignatureSize, 9);
+            Assert.Equal(window.Session.SignatureSize * 100, window.SldSigSize.Value, 6);
+
+            // Fit the box puts it back
+            Click(window.BtnSigSizeReset);
+            Assert.Equal(1, window.Session.SignatureSize);
+            Assert.Equal(0, WhiteIn(window, x0, y0, x1, y1));
+            Assert.False(window.BtnSigSizeReset.IsEnabled);
+
+            // on another step the wheel leaves the signature alone
+            window.SldSigSize.Value = 120;
+            window.Session.GoStep((int)Step.Name, force: true);
+            window.Render();
+            window.CardSurface.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = UIElement.MouseWheelEvent });
+            Assert.Equal(1.2, window.Session.SignatureSize, 9);
+            window.Close();
+        });
+    }
+
     [Fact]
     public void Every_tool_opens_and_the_map_can_be_moved_kept_and_reset()
     {

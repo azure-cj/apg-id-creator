@@ -160,6 +160,10 @@ public sealed partial class MainWindow
     private readonly NSTextField _sigHelp = Ui.Note();
     private readonly NSTextField _sigMsg = Ui.Error();
     private readonly NSTextField _tabletNote = Ui.Note();
+    private readonly NSStackView _sigSizeBox;
+    private readonly NSSlider _sldSigSize = new() { MinValue = 50, MaxValue = 150, DoubleValue = 100, TranslatesAutoresizingMaskIntoConstraints = false };
+    private readonly NSTextField _sigSizeOut = Ui.Label("100 %");
+    private readonly NSButton _btnSigSizeReset;
     // step 5
     private readonly NSTextField _checkHeading = Ui.Heading("Is everything correct?");
     private readonly NSTextField _reviewSub = Ui.Note();
@@ -394,10 +398,25 @@ public sealed partial class MainWindow
         // step 4: signature
         _btnSign = Ui.Button("Sign now", SignNow);
         _btnClearSig = Ui.Button("Clear", () => { _sigError = ""; _session.SetSignature(null); Render(); });
+        // with a signature: its size on the card. A scan with tall loops comes out small.
+        _sldSigSize.WidthAnchor.ConstraintEqualTo(220).Active = true;
+        _sldSigSize.Activated += (_, _) =>
+        {
+            if (_syncing) return;
+            _session.SetSignatureSize(_sldSigSize.DoubleValue / 100);
+            _front = true;
+            Render();
+        };
+        _btnSigSizeReset = Ui.Button("Fit the box", () => { _session.SetSignatureSize(1); Render(); });
+        Ui.Says(_btnSigSizeReset, "Put the signature back to the size that fits its box");
+        _sigSizeBox = Ui.Column(4,
+            Ui.Row(10, Ui.Label("Size on the card", maxWidth: 120), _sldSigSize, _sigSizeOut, _btnSigSizeReset),
+            Ui.Note("You can also scroll over the card. It stays clear of the job title and the employee number."));
         _steps[3] = Ui.Column(8,
             Ui.Heading("Their signature"),
             _sigImage,
             Ui.Row(8, _btnSign, Ui.Button("Use a scan instead", ChooseSignatureScan), _btnClearSig),
+            _sigSizeBox,
             _sigHelp, _sigMsg, _tabletNote, _btnDriver, _driverMsg);
         _btnDriver.Activated += (_, _) => _ = RunDriverInstall();
         _driverMsg.PreferredMaxLayoutWidth = (nfloat)Ui.TextWidth;
@@ -867,6 +886,14 @@ public sealed partial class MainWindow
         Ui.Show(_sigMsg, v.MessageShown);
         Ui.SetText(_sigMsg, v.Message);
         RenderDriver(v.TabletNote);
+
+        Ui.Show(_sigSizeBox, v.SizeShown);
+        // the range first, so the value is not clamped to the last signature's
+        _sldSigSize.MinValue = v.SizeMinPercent;
+        _sldSigSize.MaxValue = v.SizeMaxPercent;
+        if (Math.Abs(_sldSigSize.DoubleValue - v.SizePercent) > 0.01) _sldSigSize.DoubleValue = v.SizePercent;
+        Ui.SetText(_sigSizeOut, v.SizeText);
+        _btnSigSizeReset.Enabled = v.SizeResetEnabled;
     }
 
     // The signature as dark ink on white, the way the pad shows it.
