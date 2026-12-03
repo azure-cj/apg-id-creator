@@ -448,7 +448,8 @@ public partial class MainWindow : Window
         // CardSurface is drawn at this many units to the millimetre (540 × 856 for 54 × 85.6 mm)
         var unit = CardSurface.Width / CardConfig.CardWidthMm;
         const double ring = 5;                       // the two rings sit just outside the box
-        var box = _templates.Box(f.Box);
+        // a signature made bigger than its box is outlined where it reaches
+        var box = f.Box == BoxKey.Signature ? _session.SignatureArea() : _templates.Box(f.Box);
         var ringAt = new Rect(box.X * unit - ring, box.Y * unit - ring, box.W * unit + 2 * ring, box.H * unit + 2 * ring);
         // Render runs on every keystroke: start a glide only when the place has changed
         if (_focusAt == ringAt && CardFocusText.Text == f.Label) return;
@@ -879,6 +880,14 @@ public partial class MainWindow : Window
 
     private void Card_MouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // on the signature step, with a signature, the wheel sizes the signature
+        if (Screen.CanSizeSignature(_session, _front, EditingMap))
+        {
+            _session.SetSignatureSize(_session.SignatureSizeShown + (e.Delta > 0 ? 1 : -1) * _session.Geometry.Signature.SizeStep);
+            e.Handled = true;
+            Render();
+            return;
+        }
         if (!CanDragPhoto) return;
         var step = CardConfig.Photo.ZoomStep;
         _session.SetZoom(_session.Adjust.Zoom * (e.Delta > 0 ? 1 + step : 1 - step));
@@ -938,7 +947,25 @@ public partial class MainWindow : Window
         Show(SigMsg, v.MessageShown);
         SetText(SigMsg, v.Message);
         SetText(TabletNote, v.TabletNote);
+
+        Show(SigSizeRow, v.SizeShown);
+        // the range first, so the value is not clamped to the last signature's
+        SldSigSize.Minimum = v.SizeMinPercent;
+        SldSigSize.Maximum = v.SizeMaxPercent;
+        if (Math.Abs(SldSigSize.Value - v.SizePercent) > 0.01) SldSigSize.Value = v.SizePercent;
+        SetText(SigSizeOut, v.SizeText);
+        BtnSigSizeReset.IsEnabled = v.SizeResetEnabled;
     }
+
+    private void SldSigSize_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncing) return;
+        _session.SetSignatureSize(SldSigSize.Value / 100);
+        _front = true;
+        Render();
+    }
+
+    private void BtnSigSizeReset_Click(object sender, RoutedEventArgs e) { _session.SetSignatureSize(1); Render(); }
 
     private Signature? _padShows;
     private string _sigError = "";

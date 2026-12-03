@@ -130,6 +130,12 @@ without signing.
 No tablet? **Use a scan** takes a photo of their signature on
 white paper.
 
+If the signature comes out small on the card (a scan with tall loops
+often does), use **Size on the card** under the buttons, or turn the mouse
+wheel over the card. It can go from half size up to as big as the card has
+room for, and it never covers the job title or the employee number.
+**Fit the box** puts it back.
+
 **5. Check and print** — you will see the actual sheet that will come out
 of the printer. Check the name, title and number, then press **Save the
 PDF** (at the bottom right, where Next was) and choose where to keep it. The card counts as issued once the file

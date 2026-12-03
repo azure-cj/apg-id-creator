@@ -680,6 +680,20 @@
                                             AutomationProperties.Name="Use a scanned signature instead" />
                                     <Button x:Name="BtnClearSig" Style="{StaticResource Button.Ghost}" Content="Clear" Click="BtnClearSig_Click" Margin="0,0,8,8" />
                                 </WrapPanel>
+                                <!-- with a signature: its size on the card. A scan with tall loops comes out small. -->
+                                <StackPanel x:Name="SigSizeRow" Margin="0,4,0,12" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="LblSigSize" Text="Size on the card" Style="{StaticResource Text.Label}" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource Button.Info}" ToolTip="You can also turn the mouse wheel over the card. It stays clear of the job title and the employee number." />
+                                    </StackPanel>
+                                    <DockPanel>
+                                        <Button x:Name="BtnSigSizeReset" DockPanel.Dock="Right" Style="{StaticResource Button.Link}" Content="Fit the box" Click="BtnSigSizeReset_Click"
+                                                Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Put the signature back to the size that fits its box" />
+                                        <TextBlock x:Name="SigSizeOut" DockPanel.Dock="Right" Style="{StaticResource Text.Body}" Width="56" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Slider x:Name="SldSigSize" Minimum="50" Maximum="150" SmallChange="5" LargeChange="10" Value="100"
+                                                VerticalAlignment="Center" ValueChanged="SldSigSize_Changed" AutomationProperties.LabeledBy="{Binding ElementName=LblSigSize}" />
+                                    </DockPanel>
+                                </StackPanel>
                                 <TextBlock x:Name="SigHelp" Style="{StaticResource Text.Note}" />
                                 <TextBlock x:Name="SigMsg" Style="{StaticResource Text.Error}" Margin="0,6,0,0" Visibility="Collapsed" />
                                 <TextBlock x:Name="TabletNote" Style="{StaticResource Text.Note}" Margin="0,12,0,0" />

@@ -96,9 +96,16 @@ public sealed record PhotoView(
     Tone Tone, string Message, string ButtonTitle, bool ButtonEnabled, bool HasPhoto, string FileName,
     bool ResetEnabled, double ZoomPercent, string ZoomText, bool CanDrag, bool WantsPrompt, string GuideLabel);
 
-public sealed record SignView(string Error, string ButtonTitle, bool HasSignature, string Help, string Message, string TabletNote)
+/// <param name="SizePercent">"Signature size on the card", in percent of the size that fits the box.</param>
+/// <param name="SizeMinPercent">Where its control starts.</param>
+/// <param name="SizeMaxPercent">Where its control ends: the most this signature can be made.</param>
+public sealed record SignView(
+    string Error, string ButtonTitle, bool HasSignature, string Help, string Message, string TabletNote,
+    double SizePercent, double SizeMinPercent, double SizeMaxPercent, string SizeText, bool SizeResetEnabled)
 {
     public bool MessageShown => Message.Length > 0;
+    /// <summary>The size control shows once there is a signature to size.</summary>
+    public bool SizeShown => HasSignature;
 }
 
 public sealed record CheckView(
@@ -280,9 +287,18 @@ public sealed record Screen(
     public static bool CanDragPhoto(Session s, bool front, bool editingMap) =>
         s.Photo is not null && front && !editingMap && s.StepIndex != Session.LastStep;
 
+    /// <summary>
+    /// Does the wheel over the card size the signature? On the signature
+    /// step, with a signature, on the front. Anywhere else it is the photo's
+    /// (CanDragPhoto); dragging is always the photo's.
+    /// </summary>
+    public static bool CanSizeSignature(Session s, bool front, bool editingMap) =>
+        s.Signature is { HasInk: true } && front && !editingMap && s.StepIndex == (int)Step.Sign;
+
     private static SignView SignStep(Session s, string error, ScreenInput input)
     {
         var signature = s.Signature;
+        var size = s.SignatureSizeShown * 100;
         return new SignView(
             Error: error,
             ButtonTitle: signature is null ? "Sign now" : "Sign again",
@@ -295,7 +311,12 @@ public sealed record Screen(
             TabletNote: input.TabletDriver ? "A pen tablet draws thicker where you press harder."
                 : input.Platform == HostPlatform.Windows
                     ? "No pen tablet driver is installed on this computer, so sign with the mouse or use a scan. The installer can add the XP-Pen driver."
-                    : "No pen tablet driver was found on this Mac, so sign with the mouse or trackpad, or use a scan. The app can install the XP-Pen driver.");
+                    : "No pen tablet driver was found on this Mac, so sign with the mouse or trackpad, or use a scan. The app can install the XP-Pen driver.",
+            SizePercent: size,
+            SizeMinPercent: s.Geometry.Signature.SizeMin * 100,
+            SizeMaxPercent: s.SignatureLargest * 100,
+            SizeText: string.Create(CultureInfo.CurrentCulture, $"{Math.Round(size):0} %"),
+            SizeResetEnabled: signature is not null && Math.Abs(s.SignatureSizeShown - 1) > 1e-9);
     }
 
     private static CheckView CheckStep(Session s, Dictionary<Field, string> p, List<JobCard> cards, ScreenInput input)
